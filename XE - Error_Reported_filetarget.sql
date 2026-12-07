@@ -22,59 +22,59 @@ SOFTWARE.
 */
 
 
-CREATE EVENT SESSION [Error_reported]
-ON SERVER
-    ADD EVENT sqlserver.error_reported
-    (ACTION
-     (
-         sqlserver.client_app_name,
-         sqlserver.nt_username,
-         sqlserver.sql_text,
-         sqlserver.username
-     )
-   WHERE (
-               [package0].[greater_than_equal_int64]([severity], (16))
-				OR [error_number] = (229)
-				OR [error_number] = (230)
-				OR [error_number] = (300)				
-				OR [error_number] = (855) 	-- 'Hardware memory corruption'
-				OR [error_number] = (856) 	-- 'Hardware memory corruption'
-				OR [error_number] = (2104)      -- invalid permissions
-				OR [error_number] = (3452) 	-- 'Metadata inconsistency in DB. Run DBCC CHECKIDENT'
-				OR [error_number] = (3619) 	-- 'Chkpoint failed. No Log space available'
-				OR [error_number] = (3701)			
-				OR [error_number] = (6004)
-				OR [error_number] = (15388)
-				OR [error_number] = (15457) -- Sp_configure changes
-				OR [error_number] = (15469)
-				OR [error_number] = (15470)
-				OR [error_number] = (15472)
-				OR [error_number] = (15562)
-				OR [error_number] = (15622) -- Master key corruption
-				OR [error_number] = (17065) 
-				OR [error_number] = (17179) -- 'No AWE - LPIM related'
-				OR [error_number] = (17883) -- 'Non-yielding scheduler: http://technet.microsoft.com/en-us/library/cc917684.aspx'
-				OR [error_number] = (17884) 
-				OR [error_number] = (17887) -- 'IO completion error: http://technet.microsoft.com/en-us/library/cc917684.aspx'
-				OR [error_number] = (17888) -- 'Deadlocked scheduler: http://technet.microsoft.com/en-us/library/cc917684.aspx'
-				OR [error_number] = (17890) -- 'sqlservr process paged out'
-				OR [error_number] = (28036)
-				OR [error_number] = (33094) -- Master key corruption
-           )
+CREATE EVENT SESSION [Error_reported] ON SERVER 
+ADD EVENT sqlserver.error_reported
+    (
+    ACTION (sqlserver.client_app_name,
+            sqlserver.database_name,
+            sqlserver.nt_username,
+            sqlserver.sql_text,
+            sqlserver.username)
+    WHERE ([package0].[greater_than_equal_int64] ([severity], (16))
+           AND [error_number] <> (22803)-- CDC read messages can be very chatty
+           AND [error_number] <> (9104)--auto statistics internal 
+           OR ([package0].[equal_int64] ([error_number], (229))--Permission was denied database and schema
+               OR [package0].[equal_int64] ([error_number], (230))--Permission was denied on column
+               OR [package0].[equal_int64] ([error_number], (300))--Permission was denied on object
+               OR [package0].[equal_int64] ([error_number], (855))-- 'Hardware memory corruption'
+               OR [package0].[equal_int64] ([error_number], (856))-- 'Hardware memory corruption'
+               OR [package0].[equal_int64] ([error_number], (2104))-- invalid permissions
+               OR [package0].[equal_int64] ([error_number], (3452))-- 'Metadata inconsistency in DB. Run DBCC CHECKIDENT'
+               OR [package0].[equal_int64] ([error_number], (3619))-- 'Chkpoint failed. No Log space available'
+               OR [package0].[equal_int64] ([error_number], (3701))--Existance or permission
+               OR [package0].[equal_int64] ([error_number], (6004))--User does not have permission to perform this action.
+               OR [package0].[equal_int64] ([error_number], (15388))--No user table matching in input name, or permissions
+               OR [package0].[equal_int64] ([error_number], (15457))-- Sp_configure changes
+               OR [package0].[equal_int64] ([error_number], (15469))--No constraints are defined or you do not have permissions. 
+               OR [package0].[equal_int64] ([error_number], (15470))--No FK or you do not have permission
+               OR [package0].[equal_int64] ([error_number], (15472))--Object has no indexes or you do not have permissions. 
+               OR [package0].[equal_int64] ([error_number], (15562))--Module being executed is not trusted
+               OR [package0].[equal_int64] ([error_number], (15622))-- Master key corruption
+               OR [package0].[equal_int64] ([error_number], (17179))-- 'No AWE - LPIM related'
+               OR [package0].[equal_int64] ([error_number], (17883))-- 'Non-yielding scheduler: http://technet.microsoft.com/en-us/library/cc917684.aspx'
+               OR [package0].[equal_int64] ([error_number], (17884))--Queries have not been picked up by worker thread
+               OR [package0].[equal_int64] ([error_number], (17887))-- 'IO completion error: http://technet.microsoft.com/en-us/library/cc917684.aspx'
+               OR [package0].[equal_int64] ([error_number], (17888))--All Schedulers appear deadlock on Node
+               OR [package0].[equal_int64] ([error_number], (17890))--A significant part of sql server process memory has been paged out.
+               OR [package0].[equal_int64] ([error_number], (28036))--Connection handshake failed. 
+               OR [package0].[equal_int64] ([error_number], (33094))--Error occured during Service Master Key
+               ))
+    ) 
+ADD TARGET package0.event_file
+    (
+    SET filename = N'Error_Reported.xel',
+        max_file_size = (20),
+        max_rollover_files = (5)
     )
-    ADD TARGET package0.event_file
-    (SET filename = N'Error_reported.xel',max_file_size=(20),max_rollover_files=(5)) -- change file location here if needed. 
-WITH
-(
-    MAX_MEMORY = 8192KB,
-    EVENT_RETENTION_MODE = ALLOW_SINGLE_EVENT_LOSS,
-    MAX_DISPATCH_LATENCY = 90 SECONDS,
-    MAX_EVENT_SIZE = 8192KB,
-    MEMORY_PARTITION_MODE = NONE,
-    TRACK_CAUSALITY = OFF, /* ON  not needed for this XE as the events aren't needing to know how relate to each other */
-    STARTUP_STATE = ON /* OFF  can change to off if you don't want this to start automatically */
-);
-GO
+WITH  (
+        MAX_MEMORY = 8192 KB,
+        EVENT_RETENTION_MODE = ALLOW_SINGLE_EVENT_LOSS,
+        MAX_DISPATCH_LATENCY = 90 SECONDS,
+        MAX_EVENT_SIZE = 8192 KB,
+        MEMORY_PARTITION_MODE = NONE,
+        TRACK_CAUSALITY = OFF,
+        STARTUP_STATE = ON
+      );
 
 ALTER EVENT SESSION [Error_Reported] ON SERVER STATE = START;
 GO
